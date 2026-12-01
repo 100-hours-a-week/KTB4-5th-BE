@@ -24,6 +24,7 @@ import org.bouncycastle.jce.interfaces.ECPublicKey;
 import org.jose4j.jws.AlgorithmIdentifiers;
 import org.jose4j.jws.JsonWebSignature;
 import org.jose4j.jwt.JwtClaims;
+import org.jose4j.jwt.NumericDate;
 import org.jose4j.lang.JoseException;
 
 // 라이브러리의 전송(PushService.sendAsync)은 전송마다 HTTP 클라이언트와 I/O 스레드를 새로 만든다.
@@ -56,9 +57,10 @@ public class WebPushRequestFactory extends AbstractPushService<WebPushRequestFac
 
     @Override
     public WebPushRequestFactory setSubject(String subject) {
-        // sub 클레임이 바뀌면 이전 설정으로 서명한 토큰을 쓰지 않는다.
+        super.setSubject(subject);
+        // sub 클레임이 바뀌면 이전 설정으로 서명한 토큰을 쓰지 않는다. 값을 바꾼 뒤 비워야 옛 값으로 다시 채워지지 않는다.
         tokensByOrigin.clear();
-        return super.setSubject(subject);
+        return this;
     }
 
     HttpPost create(WebPushTarget target, String payloadJson, Duration ttl, Duration timeout)
@@ -91,21 +93,20 @@ public class WebPushRequestFactory extends AbstractPushService<WebPushRequestFac
     }
 
     // VAPID JWT는 푸시 서비스 주소(origin)와 서버 키로만 정해지므로, 같은 주소로 가는 요청끼리 재사용한다.
-    private String authorization(Notification notification) throws MalformedURLException, JoseException {
+    // 갱신 시점에 동시 발송 작업들이 각자 서명하지 않도록 주소별로 한 번만 서명한다.
+    private String authorization(Notification notification) throws MalformedURLException {
         String origin = notification.getOrigin();
         Instant now = clock.instant();
-        VapidToken token = tokensByOrigin.get(origin);
-        if (token == null || token.needsRefresh(now)) {
-            token = new VapidToken(sign(origin), now);
-            tokensByOrigin.put(origin, token);
-        }
+        VapidToken token = tokensByOrigin.compute(origin, (key, cached) ->
+                cached == null || cached.needsRefresh(now) ? new VapidToken(sign(key, now), now) : cached);
         return "vapid t=" + token.value() + ", k=" + encodedPublicKey;
     }
 
-    private String sign(String origin) throws JoseException {
+    private String sign(String origin, Instant signedAt) {
         JwtClaims claims = new JwtClaims();
         claims.setAudience(origin);
-        claims.setExpirationTimeMinutesInTheFuture(TOKEN_LIFETIME.toMinutes());
+        // 갱신 판단과 같은 시계로 만료 시각을 정한다.
+        claims.setExpirationTime(NumericDate.fromSeconds(signedAt.plus(TOKEN_LIFETIME).getEpochSecond()));
         if (getSubject() != null) {
             claims.setSubject(getSubject());
         }
@@ -115,7 +116,11 @@ public class WebPushRequestFactory extends AbstractPushService<WebPushRequestFac
         jws.setPayload(claims.toJson());
         jws.setKey(getPrivateKey());
         jws.setAlgorithmHeaderValue(AlgorithmIdentifiers.ECDSA_USING_P256_CURVE_AND_SHA256);
-        return jws.getCompactSerialization();
+        try {
+            return jws.getCompactSerialization();
+        } catch (JoseException exception) {
+            throw new IllegalStateException("VAPID JWT를 서명하지 못했습니다.", exception);
+        }
     }
 
     // 라이브러리와 같이 FCM 레거시 주소를 Web Push 주소로 바꾼다.
