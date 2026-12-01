@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dameokja.backend.ingredient.application.ExpiredIngredientCountService;
+import com.dameokja.backend.notification.infrastructure.NotificationRecipientCleanupRepository;
+import com.dameokja.backend.notification.infrastructure.NotificationRecipientRepository;
 import com.dameokja.backend.refrigerator.application.RefrigeratorAccessService;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -25,6 +27,8 @@ class NotificationCleanupIntegrationTest extends NotificationServiceJpaTest {
 
     @Autowired JdbcTemplate jdbc;
     @Autowired NotificationRecipientService recipientService;
+    @Autowired NotificationRecipientCleanupRepository cleanupRepository;
+    @Autowired NotificationRecipientRepository recipientRepository;
     @Autowired NotificationService notificationService;
     @Autowired RefrigeratorAccessService refrigeratorAccessService;
     @Autowired ExpiredIngredientCountService expiredIngredientCountService;
@@ -127,16 +131,81 @@ class NotificationCleanupIntegrationTest extends NotificationServiceJpaTest {
     }
 
     @Test
-    void rollsBackRecipientDeletionWhenDatabaseRejectsDeletion() {
+    void findsTheSameExcessRecipientsWhetherUsersAreRankedTogetherOrSeparately() {
         notifications(FRIDGE, FIRST_NOTIFICATION, 101);
+        for (int index = 0; index < 100; index++) {
+            jdbc.update("INSERT INTO notifications(notification_id,type,title,body,refrigerator_id,created_at) "
+                    + "VALUES (?,'EXPIRED','제목','본문',?,?)", FIRST_NOTIFICATION + 200 + index, OTHER_FRIDGE,
+                    CREATED_AT.plusMinutes(index));
+            jdbc.update("INSERT INTO notification_recipients(user_id,notification_id) VALUES (?,?)",
+                    OTHER_USER, FIRST_NOTIFICATION + 200 + index);
+        }
+
+        List<Long> together = cleanupRepository.findExcessRecipientIds(USER, OTHER_USER, 99);
+        List<Long> separately = new java.util.ArrayList<>(cleanupRepository.findExcessRecipientIds(USER, USER, 99));
+        separately.addAll(cleanupRepository.findExcessRecipientIds(OTHER_USER, OTHER_USER, 99));
+
+        assertThat(together).hasSize(3).containsExactlyInAnyOrderElementsOf(separately);
+        assertThat(cleanupRepository.findRecipientUserIdsAfter(USER - 1, 1)).containsExactly(USER);
+        assertThat(cleanupRepository.findRecipientUserIdsAfter(USER, 10)).containsExactly(OTHER_USER);
+    }
+
+    @Test
+    void keepsAlreadyCommittedChunksWhenALaterChunkFails() {
+        notifications(FRIDGE, FIRST_NOTIFICATION, 101);
+        List<Long> excess = cleanupRepository.findExcessRecipientIds(USER, USER, 99);
+        jdbc.execute("CREATE TRIGGER fail_cleanup_recipient BEFORE DELETE ON notification_recipients "
+                + "FOR EACH ROW BEGIN IF OLD.notification_recipient_id=" + excess.getLast()
+                + " THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='cleanup failure'; END IF; END");
+
+        assertThat(cleanupRepository.deleteByIds(List.of(excess.getFirst()))).isEqualTo(1);
+        assertThatThrownBy(() -> cleanupRepository.deleteByIds(List.of(excess.getLast())))
+                .isInstanceOf(RuntimeException.class).hasStackTraceContaining("cleanup failure");
+
+        assertThat(remainingIds(USER, FRIDGE)).hasSize(100);
+    }
+
+    @Test
+    void rollsBackOnlyTheFailedChunkAndKeepsCleaningOtherUsers() {
+        notifications(FRIDGE, FIRST_NOTIFICATION, 101);
+        otherUserNotifications(101);
         jdbc.execute("CREATE TRIGGER fail_cleanup_recipient BEFORE DELETE ON notification_recipients "
                 + "FOR EACH ROW BEGIN IF OLD.notification_id=" + (FIRST_NOTIFICATION + 1)
                 + " THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='cleanup failure'; END IF; END");
+        NotificationRecipientService pagedService = pagedService(1, 1_000);
 
-        assertThatThrownBy(() -> recipientService.deleteExcessRecipients())
-                .isInstanceOf(RuntimeException.class).hasStackTraceContaining("cleanup failure");
+        assertThat(pagedService.deleteExcessRecipients()).isEqualTo(2);
 
         assertThat(remainingIds(USER, FRIDGE)).hasSize(101);
+        assertThat(remainingIds(OTHER_USER, OTHER_FRIDGE)).hasSize(99);
+    }
+
+    @Test
+    void cleansEveryUserPageAndChunkWithSmallSizes() {
+        notifications(FRIDGE, FIRST_NOTIFICATION, 103);
+        otherUserNotifications(102);
+        NotificationRecipientService pagedService = pagedService(1, 2);
+
+        assertThat(pagedService.deleteExcessRecipients()).isEqualTo(7);
+
+        assertThat(remainingIds(USER, FRIDGE)).hasSize(99).contains(FIRST_NOTIFICATION + 102)
+                .doesNotContain(FIRST_NOTIFICATION, FIRST_NOTIFICATION + 3);
+        assertThat(remainingIds(OTHER_USER, OTHER_FRIDGE)).hasSize(99);
+    }
+
+    private NotificationRecipientService pagedService(int userPageSize, int deleteChunkSize) {
+        return new NotificationRecipientService(recipientRepository, cleanupRepository, event -> { },
+                userPageSize, deleteChunkSize);
+    }
+
+    private void otherUserNotifications(int count) {
+        for (int index = 0; index < count; index++) {
+            jdbc.update("INSERT INTO notifications(notification_id,type,title,body,refrigerator_id,created_at) "
+                    + "VALUES (?,'EXPIRED','제목','본문',?,?)", FIRST_NOTIFICATION + 500 + index, OTHER_FRIDGE,
+                    CREATED_AT.plusMinutes(index));
+            jdbc.update("INSERT INTO notification_recipients(user_id,notification_id) VALUES (?,?)",
+                    OTHER_USER, FIRST_NOTIFICATION + 500 + index);
+        }
     }
 
     private void notifications(long fridgeId, long firstId, int count) {
