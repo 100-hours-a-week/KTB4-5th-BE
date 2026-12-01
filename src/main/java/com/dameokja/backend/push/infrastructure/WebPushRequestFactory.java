@@ -35,10 +35,13 @@ public class WebPushRequestFactory extends AbstractPushService<WebPushRequestFac
     static final Duration TOKEN_LIFETIME = Duration.ofHours(12);
     // 유효기간이 충분히 남았을 때 새로 서명해, 발송 중 만료된 토큰을 쓰지 않게 한다.
     static final Duration TOKEN_REFRESH_INTERVAL = Duration.ofHours(1);
+    // 구독 주소는 사용자가 보내므로 허용된 하위 도메인이 많아질 수 있다. 캐시가 계속 커지지 않게 상한을 둔다.
+    static final int MAX_CACHED_ORIGINS = 1_000;
 
     private final Map<String, VapidToken> tokensByOrigin = new ConcurrentHashMap<>();
     private final Clock clock;
     private final String encodedPublicKey;
+    private final String cryptoKeyHeader;
 
     public WebPushRequestFactory(String publicKey, String privateKey) throws GeneralSecurityException {
         this(publicKey, privateKey, Clock.systemUTC());
@@ -53,8 +56,11 @@ public class WebPushRequestFactory extends AbstractPushService<WebPushRequestFac
         this.clock = clock;
         this.encodedPublicKey = Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(Utils.encode((ECPublicKey) getPublicKey()));
+        this.cryptoKeyHeader = "p256ecdsa=" + Base64.getUrlEncoder()
+                .encodeToString(Utils.encode((ECPublicKey) getPublicKey()));
     }
 
+    // 발송을 시작하기 전(빈 생성 시)에만 호출한다. 발송 중에 바꾸면 진행 중인 서명이 옛 값으로 캐시될 수 있다.
     @Override
     public WebPushRequestFactory setSubject(String subject) {
         super.setSubject(subject);
@@ -87,19 +93,37 @@ public class WebPushRequestFactory extends AbstractPushService<WebPushRequestFac
         request.setHeader("Content-Type", "application/octet-stream");
         request.setHeader("Content-Encoding", "aes128gcm");
         request.setHeader("Authorization", authorization(notification));
-        request.setHeader("Crypto-Key", "p256ecdsa=" + Base64.getUrlEncoder()
-                .encodeToString(Utils.encode((ECPublicKey) getPublicKey())));
+        request.setHeader("Crypto-Key", cryptoKeyHeader);
         return request;
     }
 
     // VAPID JWT는 푸시 서비스 주소(origin)와 서버 키로만 정해지므로, 같은 주소로 가는 요청끼리 재사용한다.
     // 갱신 시점에 동시 발송 작업들이 각자 서명하지 않도록 주소별로 한 번만 서명한다.
-    private String authorization(Notification notification) throws MalformedURLException {
+    private String authorization(Notification notification) throws MalformedURLException, JoseException {
         String origin = notification.getOrigin();
         Instant now = clock.instant();
-        VapidToken token = tokensByOrigin.compute(origin, (key, cached) ->
-                cached == null || cached.needsRefresh(now) ? new VapidToken(sign(key, now), now) : cached);
-        return "vapid t=" + token.value() + ", k=" + encodedPublicKey;
+        if (tokensByOrigin.size() >= MAX_CACHED_ORIGINS) {
+            evict(now);
+        }
+        try {
+            VapidToken token = tokensByOrigin.compute(origin, (key, cached) ->
+                    cached == null || cached.needsRefresh(now) ? new VapidToken(sign(key, now), now) : cached);
+            return "vapid t=" + token.value() + ", k=" + encodedPublicKey;
+        } catch (SigningFailure failure) {
+            // 발송기가 서명 실패를 전송 실패로 분류하도록 원래 예외로 되돌린다.
+            throw failure.getCause();
+        }
+    }
+
+    int cachedOriginCount() {
+        return tokensByOrigin.size();
+    }
+
+    private void evict(Instant now) {
+        tokensByOrigin.values().removeIf(token -> token.needsRefresh(now));
+        if (tokensByOrigin.size() >= MAX_CACHED_ORIGINS) {
+            tokensByOrigin.clear();
+        }
     }
 
     private String sign(String origin, Instant signedAt) {
@@ -119,7 +143,7 @@ public class WebPushRequestFactory extends AbstractPushService<WebPushRequestFac
         try {
             return jws.getCompactSerialization();
         } catch (JoseException exception) {
-            throw new IllegalStateException("VAPID JWT를 서명하지 못했습니다.", exception);
+            throw new SigningFailure(exception);
         }
     }
 
@@ -135,6 +159,18 @@ public class WebPushRequestFactory extends AbstractPushService<WebPushRequestFac
             throws GeneralSecurityException {
         return new Notification(target.endpoint(), target.p256dhKey(), target.authSecret(),
                 payloadJson.getBytes(StandardCharsets.UTF_8), Math.toIntExact(ttl.toSeconds()));
+    }
+
+    // compute 안에서는 검사 예외를 던질 수 없어 잠시 감싼다.
+    private static final class SigningFailure extends RuntimeException {
+        SigningFailure(JoseException cause) {
+            super(cause);
+        }
+
+        @Override
+        public synchronized JoseException getCause() {
+            return (JoseException) super.getCause();
+        }
     }
 
     private record VapidToken(String value, Instant signedAt) {

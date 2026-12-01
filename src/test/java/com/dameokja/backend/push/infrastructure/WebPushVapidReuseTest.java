@@ -79,6 +79,18 @@ class WebPushVapidReuseTest {
     }
 
     @Test
+    void keepsCachedOriginsWithinLimit() throws Exception {
+        WebPushRequestFactory factory = new WebPushRequestFactory(PUBLIC_KEY, PRIVATE_KEY,
+                new MutableClock(Instant.parse("2026-12-01T00:00:00Z")));
+
+        for (int i = 0; i <= WebPushRequestFactory.MAX_CACHED_ORIGINS; i++) {
+            create(factory, "https://wns2-" + i + ".notify.windows.com/w/?token=a");
+        }
+
+        assertThat(factory.cachedOriginCount()).isLessThanOrEqualTo(WebPushRequestFactory.MAX_CACHED_ORIGINS);
+    }
+
+    @Test
     void rejectsMismatchedKeyPairOnCreation() {
         String otherPrivateKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE";
 
