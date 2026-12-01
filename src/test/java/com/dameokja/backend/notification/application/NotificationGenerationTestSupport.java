@@ -22,9 +22,10 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import com.dameokja.backend.notification.infrastructure.NotificationRecipientCleanupRepository;
 import tools.jackson.databind.json.JsonMapper;
 
-@Import({ExpirationNotificationService.class, NotificationRecipientService.class,
+@Import({ExpirationNotificationService.class, NotificationRecipientService.class, NotificationRecipientCleanupRepository.class,
         RefrigeratorService.class, RefrigeratorAccessService.class, UserAccessService.class,
         IngredientExpirationService.class, MonthlyExpirationService.class, ExpirationNotificationFactory.class,
         PushNotificationCreationService.class, JsonMapper.class,
