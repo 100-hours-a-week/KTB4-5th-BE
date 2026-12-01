@@ -334,6 +334,7 @@ CREATE TABLE push_notifications (
     KEY ix_push_notification (notification_id),
     KEY ix_push_user (user_id),
     KEY ix_push_refrigerator (refrigerator_id),
+    KEY ix_push_status_next_attempt (status, next_attempt_at),
     CONSTRAINT ck_push_kind CHECK (kind IN ('INBOX','RECOMMENDATION','ANALYSIS')),
     CONSTRAINT ck_push_status CHECK (status IN ('PENDING','PROCESSING','RETRY','ACCEPTED','FAILED','CANCELLED')),
     CONSTRAINT ck_push_version CHECK (subscription_version > 0),
