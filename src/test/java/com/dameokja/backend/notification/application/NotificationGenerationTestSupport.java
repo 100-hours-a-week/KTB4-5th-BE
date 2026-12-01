@@ -1,6 +1,7 @@
 package com.dameokja.backend.notification.application;
 
 import com.dameokja.backend.ingredient.application.IngredientExpirationService;
+import com.dameokja.backend.notification.infrastructure.NotificationRecipientCleanupRepository;
 import com.dameokja.backend.push.application.PushNotificationCreationService;
 import com.dameokja.backend.refrigerator.application.MonthlyExpirationService;
 import com.dameokja.backend.refrigerator.application.RefrigeratorService;
@@ -22,10 +23,10 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import com.dameokja.backend.notification.infrastructure.NotificationRecipientCleanupRepository;
 import tools.jackson.databind.json.JsonMapper;
 
-@Import({ExpirationNotificationService.class, NotificationRecipientService.class, NotificationRecipientCleanupRepository.class,
+@Import({ExpirationNotificationService.class, NotificationRecipientService.class,
+        NotificationRecipientCleanupRepository.class,
         RefrigeratorService.class, RefrigeratorAccessService.class, UserAccessService.class,
         IngredientExpirationService.class, MonthlyExpirationService.class, ExpirationNotificationFactory.class,
         PushNotificationCreationService.class, JsonMapper.class,
