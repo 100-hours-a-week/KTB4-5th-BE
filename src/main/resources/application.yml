@@ -141,7 +141,8 @@ push:
   analysis-ttl: ${PUSH_ANALYSIS_TTL:1h}
   dispatch:
     enabled: ${PUSH_DISPATCH_ENABLED:true}
-    poll-interval: ${PUSH_DISPATCH_POLL_INTERVAL:1s}
+    # 빈 슬롯이 생긴 뒤 다음 선점까지 기다리는 시간. 1s면 응답이 빨라도 발송 사이에 공백이 생긴다.
+    poll-interval: ${PUSH_DISPATCH_POLL_INTERVAL:50ms}
     lease-duration: ${PUSH_DISPATCH_LEASE_DURATION:30s}
     concurrency: ${PUSH_DISPATCH_CONCURRENCY:200}
     # 푸시 서비스 HTTP 연결 상한(전체·경로당). 동시 발송 수보다 작으면 연결 대기로 처리량이 막히므로 기본값은 동시 발송 수를 따른다.
