@@ -29,6 +29,8 @@ public class PushAcceptRecorder {
     private final TransactionTemplate transaction;
     private final int maxBatchSize;
     private final Duration flushInterval;
+    // DB가 느려 저장이 밀리면 선점 기간(기본 30초)이 지나 재발송될 수 있다. 대기열이 이만큼 차면 호출한 스레드가 바로 저장한다.
+    private final int maxPending;
     private final BlockingQueue<AcceptedPushJob> pending = new LinkedBlockingQueue<>();
     private volatile boolean running;
     private Thread writer;
@@ -42,6 +44,7 @@ public class PushAcceptRecorder {
         this.transaction = new TransactionTemplate(transactionManager);
         this.maxBatchSize = maxBatchSize;
         this.flushInterval = flushInterval;
+        this.maxPending = maxBatchSize * 5;
     }
 
     @PostConstruct
@@ -50,13 +53,23 @@ public class PushAcceptRecorder {
         writer = Thread.ofPlatform().name("push-accept-recorder").daemon().start(this::writeLoop);
     }
 
+    // 기록 스레드 없이 대기열만 쌓이는 상황을 시험할 때 쓴다.
+    void startWithoutWriterForTest() {
+        running = true;
+    }
+
     public void record(LeasedJob job, LocalDateTime acceptedAt) {
-        if (!running) {
-            // 종료 중에는 모으지 않고 바로 저장해 결과를 잃지 않는다.
-            pushNotificationUpdater.accept(job, acceptedAt);
+        AcceptedPushJob accepted = new AcceptedPushJob(job, acceptedAt);
+        if (!running || pending.size() >= maxPending) {
+            // 종료 중이거나 저장이 밀렸으면 모으지 않고 바로 저장한다.
+            recordOne(accepted);
             return;
         }
-        pending.add(new AcceptedPushJob(job, acceptedAt));
+        pending.add(accepted);
+        if (!running) {
+            // 넣는 사이에 멈췄다면 기록 스레드가 이미 끝났을 수 있으므로 직접 비운다.
+            drainRemaining();
+        }
     }
 
     private void writeLoop() {

@@ -70,6 +70,20 @@ class PushAcceptRecorderTest {
         verify(updater).accept(job, NOW);
     }
 
+    @Test
+    void savesDirectlyWhenTheQueueFallsBehind() {
+        PushAcceptRecorder recorder = new PushAcceptRecorder(repository, updater, transactionManager, 1, Duration.ofMillis(50));
+        recorder.startWithoutWriterForTest();
+        for (long id = 1; id <= 5; id++) {
+            recorder.record(new LeasedJob(id, "token"), NOW);
+        }
+        LeasedJob overflow = new LeasedJob(6L, "token");
+
+        recorder.record(overflow, NOW);
+
+        verify(updater).accept(overflow, NOW);
+    }
+
     private PushAcceptRecorder recorder() {
         return new PushAcceptRecorder(repository, updater, transactionManager, 200, Duration.ofMillis(50));
     }

@@ -39,6 +39,8 @@ public class PushSendService {
     }
 
     // 묶음 발송기 경로. 자격·구독 일치는 묶음 조회 조건으로 확인했으므로 구독을 다시 읽지 않는다.
+    // 묶음 조회와 전송 사이(같은 선점 안, 보통 수 ms)에 바뀐 구독·수신 설정은 이 전송에 반영되지 않는다.
+    // 대신 구독 만료 응답은 전송한 구독 버전이 같을 때만 무효화한다.
     public PushSendResult send(PushSendTarget target, Duration ttl) {
         WebPushTarget webPushTarget = new WebPushTarget(target.endpoint(), target.p256dhKey(),
                 pushAuthEncryptor.decrypt(target.authSecretEncrypted()));
