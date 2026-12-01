@@ -37,7 +37,7 @@ class WebPushConfigTest {
         when(delegate.resolve("fcm.googleapis.com")).thenReturn(new InetAddress[]{InetAddress.ofLiteral("127.0.0.1")});
         HttpPost request = new HttpPost("https://fcm.googleapis.com/send/abc");
         HttpClientContext context = HttpClientContext.create();
-        try (CloseableHttpClient client = config.webPushHttpClient(new PushDnsResolver(delegate))) {
+        try (CloseableHttpClient client = config.webPushHttpClient(new PushDnsResolver(delegate), 200)) {
             assertThatThrownBy(() -> client.execute(request, context, response -> response.getCode()))
                     .isInstanceOf(UnknownHostException.class);
             assertThat(context.getRequestConfigOrDefault().isRedirectsEnabled()).isFalse();

@@ -144,6 +144,8 @@ push:
     poll-interval: ${PUSH_DISPATCH_POLL_INTERVAL:1s}
     lease-duration: ${PUSH_DISPATCH_LEASE_DURATION:30s}
     concurrency: ${PUSH_DISPATCH_CONCURRENCY:200}
+    # 푸시 서비스 HTTP 연결 상한(전체·경로당). 동시 발송 수보다 작으면 연결 대기로 처리량이 막히므로 기본값은 동시 발송 수를 따른다.
+    max-connections: ${PUSH_DISPATCH_MAX_CONNECTIONS:${push.dispatch.concurrency}}
   test-api:
     # 로컬 수동 검증용 발송 API(PushTestController). 배포 환경은 기본값 false를 유지하고, 로컬에서만 .env로 켠다.
     enabled: ${PUSH_TEST_API_ENABLED:false}

@@ -5,6 +5,7 @@
 ## 현재 결정
 
 - 서버마다 워커 하나가 기본 200개의 실행 자리를 관리한다. 전체 서버의 합산 한도는 아니다.
+- 푸시 서비스 HTTP 연결 상한은 전체·경로당 모두 `push.dispatch.max-connections`이며 기본값은 동시 발송 수를 따른다. 경로당 기본값 5로는 동시 발송을 늘려도 연결 대기에 막힌다.
 - 선점 기간은 `push.dispatch.lease-duration`, 기본값은 `30s`다.
 - `FOR UPDATE SKIP LOCKED`로 ID를 골라 잠그고 같은 짧은 트랜잭션에서 bulk UPDATE로 lease를 기록한다.
 - 결과 저장은 작업 번호·PROCESSING 상태·lease 토큰·유효 기한을 조건으로 한 UPDATE다. 변경 건수 0은 소유권 상실 등의 정상적인 건너뛰기 결과다.
