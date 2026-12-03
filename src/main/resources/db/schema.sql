@@ -156,7 +156,7 @@ CREATE TABLE ingredients (
     updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     registration_source VARCHAR(20) NOT NULL COMMENT 'DIRECT / RECEIPT / FOOD_IMAGE. 합산 및 수정 시 최초 값 유지',
     PRIMARY KEY (ingredient_id),
-    KEY ix_ingredients_refrigerator_expiration (refrigerator_id, expiration_date, ingredient_id),
+    KEY ix_ingredients_refrigerator_expiration_notice (refrigerator_id, expiration_date, ingredient_id, owner_id, name),
     KEY ix_ingredients_expiration (expiration_date, refrigerator_id),
     KEY ix_ingredients_registered_by_user (owner_id),
     CONSTRAINT fk_ingredients_registered_by_user FOREIGN KEY (owner_id) REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE RESTRICT,

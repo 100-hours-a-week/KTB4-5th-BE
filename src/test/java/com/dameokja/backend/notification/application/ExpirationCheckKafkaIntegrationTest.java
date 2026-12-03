@@ -100,7 +100,7 @@ class ExpirationCheckKafkaIntegrationTest extends NotificationGenerationTestSupp
     }
 
     private void runTwoSchedulers() throws Exception {
-        var scheduler = new NotificationScheduler(refrigeratorService, generationService, recipientService,
+        var scheduler = new NotificationScheduler(refrigeratorService, generationService, targetReader, recipientService,
                 mock(NotificationService.class), clock, true, checks, true);
         var barrier = new CyclicBarrier(2);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
