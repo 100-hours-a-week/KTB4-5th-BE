@@ -1,6 +1,6 @@
 package com.dameokja.backend.notification.application;
 
-import com.dameokja.backend.ingredient.domain.Ingredient;
+import com.dameokja.backend.ingredient.infrastructure.ExpiringIngredientRow;
 import com.dameokja.backend.notification.domain.Notification;
 import com.dameokja.backend.notification.domain.NotificationType;
 import com.dameokja.backend.refrigerator.domain.Refrigerator;
@@ -26,9 +26,9 @@ public class ExpirationNotificationFactory {
     private static final String BODY_TEMPLATE = "%s · %s";
 
     public Notification create(Refrigerator refrigerator,
-            List<Ingredient> ingredients, LocalDate businessDate) {
-        long remainingDays = ChronoUnit.DAYS.between(businessDate, ingredients.getFirst().getExpirationDate());
-        long latestRemainingDays = ChronoUnit.DAYS.between(businessDate, ingredients.getLast().getExpirationDate());
+            List<ExpiringIngredientRow> ingredients, LocalDate businessDate) {
+        long remainingDays = ChronoUnit.DAYS.between(businessDate, ingredients.getFirst().expirationDate());
+        long latestRemainingDays = ChronoUnit.DAYS.between(businessDate, ingredients.getLast().expirationDate());
         NotificationType type = remainingDays < EXPIRATION_DAY ? NotificationType.EXPIRED : NotificationType.EXPIRING;
 
         String title = createTitle(latestRemainingDays);
@@ -57,8 +57,8 @@ public class ExpirationNotificationFactory {
         return REMAINING_PERIOD_TEMPLATE.formatted(remainingDays);
     }
 
-    private String summarizeIngredients(List<Ingredient> ingredients) {
-        String representativeName = ingredients.getFirst().getName();
+    private String summarizeIngredients(List<ExpiringIngredientRow> ingredients) {
+        String representativeName = ingredients.getFirst().name();
         if (ingredients.size() == SINGLE_INGREDIENT_COUNT) {
             return representativeName;
         }
