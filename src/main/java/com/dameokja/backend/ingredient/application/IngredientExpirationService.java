@@ -1,9 +1,10 @@
 package com.dameokja.backend.ingredient.application;
 
-import com.dameokja.backend.ingredient.domain.Ingredient;
 import com.dameokja.backend.ingredient.domain.IngredientStatus;
+import com.dameokja.backend.ingredient.infrastructure.ExpiringIngredientRow;
 import com.dameokja.backend.ingredient.infrastructure.IngredientRepository;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -33,8 +34,8 @@ public class IngredientExpirationService {
         return ingredientRepository.findExpirationIdsForUpdate(refrigeratorId, from, before).size();
     }
 
-    public List<Ingredient> findNotificationTargets(Long refrigeratorId, LocalDate businessDate) {
+    public List<ExpiringIngredientRow> findNotificationTargets(Collection<Long> refrigeratorIds, LocalDate businessDate) {
         LocalDate expirationThrough = businessDate.plusDays(IngredientStatus.EXPIRING_SOON_DAYS);
-        return ingredientRepository.findExpirationNotificationTargets(refrigeratorId, expirationThrough);
+        return ingredientRepository.findExpirationNotificationTargets(refrigeratorIds, expirationThrough);
     }
 }

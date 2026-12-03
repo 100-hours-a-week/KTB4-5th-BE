@@ -48,7 +48,7 @@ CHECK에는 상태·유형 허용값, 양수 및 순번, 날짜 집계 연월 �
 |---|---|
 | ix_members_user | 회원의 전체 냉장고 참여 관계, user FK |
 | ix_invites_refrigerator_created | 냉장고별 최신 초대 코드·발급 이력 |
-| ix_ingredients_refrigerator_expiration | 냉장고 내 유통기한 순 목록, 동률 ID 정렬 |
+| ix_ingredients_refrigerator_expiration_notice | 냉장고 내 유통기한 순 목록, 동률 ID 정렬. 등록자·이름까지 담아 만료 알림 조회가 본문을 읽지 않음 |
 | ix_ingredients_expiration | 전체 냉장고 대상 만료·임박 배치의 날짜 범위 조회 |
 | ix_cooking_user_time | 회원별 최근 조리 이력 및 user FK |
 | ix_cooking_refrigerator | refrigerator FK 지원 |

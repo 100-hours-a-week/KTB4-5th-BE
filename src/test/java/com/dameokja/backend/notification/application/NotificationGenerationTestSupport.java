@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
-@Import({ExpirationNotificationService.class, NotificationRecipientService.class,
+@Import({ExpirationNotificationService.class, ExpirationTargetReader.class, NotificationRecipientService.class,
         RefrigeratorService.class, RefrigeratorAccessService.class, UserAccessService.class,
         IngredientExpirationService.class, MonthlyExpirationService.class, ExpirationNotificationFactory.class,
         PushNotificationCreationService.class, JsonMapper.class,
@@ -40,6 +40,8 @@ abstract class NotificationGenerationTestSupport extends MySqlJpaTest {
     protected JdbcTemplate jdbc;
     @Autowired
     protected ExpirationNotificationService generationService;
+    @Autowired
+    protected ExpirationTargetReader targetReader;
     @Autowired
     protected RefrigeratorService refrigeratorService;
     @Autowired

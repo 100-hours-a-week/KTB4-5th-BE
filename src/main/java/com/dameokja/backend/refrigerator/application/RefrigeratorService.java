@@ -4,7 +4,9 @@ import static com.dameokja.backend.refrigerator.application.RefrigeratorPolicy.M
 
 import com.dameokja.backend.refrigerator.domain.Refrigerator;
 import com.dameokja.backend.refrigerator.domain.RefrigeratorMember;
+import com.dameokja.backend.refrigerator.infrastructure.NotificationRecipientRow;
 import com.dameokja.backend.refrigerator.infrastructure.RefrigeratorMemberRepository;
+import java.util.Collection;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -32,6 +34,10 @@ public class RefrigeratorService {
 
     public List<RefrigeratorMember> findNotificationRecipients(Long refrigeratorId) {
         return refrigeratorMemberRepository.findNotificationRecipients(refrigeratorId);
+    }
+
+    public List<NotificationRecipientRow> findNotificationRecipientIds(Collection<Long> refrigeratorIds) {
+        return refrigeratorMemberRepository.findNotificationRecipientIds(refrigeratorIds);
     }
 
     public List<RefrigeratorView> getActiveRefrigerators(Long userId) {
