@@ -1,10 +1,8 @@
 package com.dameokja.backend.notification.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import com.dameokja.backend.ingredient.domain.Ingredient;
+import com.dameokja.backend.ingredient.infrastructure.ExpiringIngredientRow;
 import com.dameokja.backend.notification.domain.Notification;
 import com.dameokja.backend.notification.domain.NotificationType;
 import com.dameokja.backend.refrigerator.domain.Refrigerator;
@@ -39,7 +37,7 @@ class ExpirationNotificationFactoryTest {
 
     @Test
     void usesLatestDateForTitleAndRepresentativeDateForBody() {
-        List<Ingredient> ingredients = List.of(ingredient("우유", 0), ingredient("두부", 3));
+        List<ExpiringIngredientRow> ingredients = List.of(ingredient("우유", 0), ingredient("두부", 3));
 
         Notification notification = factory.create(refrigerator, ingredients, TODAY);
 
@@ -49,7 +47,7 @@ class ExpirationNotificationFactoryTest {
 
     @Test
     void usesOldestExpiredIngredientForBody() {
-        List<Ingredient> ingredients = List.of(ingredient("우유", -5), ingredient("두부", -1));
+        List<ExpiringIngredientRow> ingredients = List.of(ingredient("우유", -5), ingredient("두부", -1));
 
         Notification notification = factory.create(refrigerator, ingredients, TODAY);
 
@@ -58,10 +56,7 @@ class ExpirationNotificationFactoryTest {
         assertThat(notification.getBody()).isEqualTo("우유 외 1개 · 5일 지났어요");
     }
 
-    private Ingredient ingredient(String name, int remainingDays) {
-        Ingredient ingredient = mock(Ingredient.class);
-        when(ingredient.getName()).thenReturn(name);
-        when(ingredient.getExpirationDate()).thenReturn(TODAY.plusDays(remainingDays));
-        return ingredient;
+    private ExpiringIngredientRow ingredient(String name, int remainingDays) {
+        return new ExpiringIngredientRow(1L, name, TODAY.plusDays(remainingDays));
     }
 }
