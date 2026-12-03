@@ -99,3 +99,15 @@ Kafka 키는 문자열 `userId`이며, 본문은 조리 기록과 실제 사용 
 - 같은 서울 기준일에 기존 직접 실행과 새 Kafka 경로가 모두 실행되지 않도록 전환한다.
 - payload는 ISO 날짜 `businessDate`와 정수 `refrigeratorId`를 담는다.
   메시지 ID는 예약에 고정되고, Kafka의 오프셋은 알림 DB 트랜잭션 커밋 뒤 진행한다.
+
+### 실패 판정 보관과 재처리
+
+- 만료 판정 실패는 5초 간격으로 최대 세 번 재시도한다. 첫 처리까지 총 네 번 실패하면 원본과 같은 파티션의 `<원본 토픽>.DLT`에 원문을 저장한다. DLT 발행이 확인돼야 원본 오프셋이 진행한다.
+- 배포 전에 Strimzi `KafkaTopic`으로 DLT를 만든다. `spec.topicName`에 대문자 `.DLT`까지 포함한 실제 Kafka 이름을 지정하고, Kubernetes 리소스 이름은 소문자로 지정한다. 파티션 수는 원본과 일치시키고 복제 및 보존은 해당 환경 정책을 적용한다. BE에 DLT 발행 권한, 재처리 주체에 DLT 읽기와 원본 발행 권한이 필요하다.
+- 실패 원인을 먼저 제거한다. 기존 기준일의 요청은 현재 재고를 읽어 판정하며, 기준일 정오 이후에는 푸시 작업을 만들지 않는다. 과거 날짜는 담당자가 재처리 필요성을 확인한다.
+- Python의 `confluent-kafka` 환경에서 아래 명령으로 한 건을 확인한다. 같은 인수에 `--send`를 붙이면 원본 키와 값 그대로 지정 파티션에 다시 발행한다. DLT 읽기 위치를 커밋하지 않는다.
+
+```sh
+python3 scripts/replay-expiration-dlt.py --bootstrap localhost:9092 \
+  --topic local.dameokja.inventory.expiration-check.requested.v1 --partition 0 --offset 0
+```
