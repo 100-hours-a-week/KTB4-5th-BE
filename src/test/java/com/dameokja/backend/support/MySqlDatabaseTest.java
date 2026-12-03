@@ -11,6 +11,8 @@ public abstract class MySqlDatabaseTest {
             .withCommand("--log-bin-trust-function-creators=1")
             // 운영과 같은 연결 시간대를 써야 JVM 시간대에 따른 저장값 변환이 테스트에서도 드러난다.
             .withUrlParam("serverTimezone", "Asia/Seoul")
+            // 묶음 INSERT가 운영처럼 여러 행 한 문장으로 바뀌어야 저장 방식 차이가 테스트에서도 드러난다.
+            .withUrlParam("rewriteBatchedStatements", "true")
             .withInitScript("db/schema.sql");
     private static final String TEST_VAPID_PUBLIC_KEY =
             "BBsm6R4Q8Y7zDW6IP3LwAqDKguIYBLa83eH8r18Jd9ts8Dyt3xmcoSyL91wjkGIPymgWPJZPeol1iwrLafmJczY";
