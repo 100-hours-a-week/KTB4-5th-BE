@@ -2,7 +2,7 @@ package com.dameokja.backend.notification.application;
 
 import com.dameokja.backend.global.util.BusinessTime;
 import com.dameokja.backend.ingredient.application.IngredientExpirationService;
-import com.dameokja.backend.ingredient.domain.Ingredient;
+import com.dameokja.backend.ingredient.infrastructure.ExpiringIngredientRow;
 import com.dameokja.backend.notification.domain.Notification;
 import com.dameokja.backend.notification.infrastructure.NotificationRepository;
 import com.dameokja.backend.push.application.PushNotificationCreationService;
@@ -45,13 +45,14 @@ public class ExpirationNotificationService {
 
         Refrigerator refrigerator = members.getFirst().getRefrigerator();
 
-        List<Ingredient> ingredients = ingredientExpirationService.findNotificationTargets(refrigeratorId, businessDate);
-        Map<Long, List<Ingredient>> ingredientsByOwner = ingredients.stream()
-                .collect(Collectors.groupingBy(ingredient -> ingredient.getOwner().getId()));
+        List<ExpiringIngredientRow> ingredients =
+                ingredientExpirationService.findNotificationTargets(refrigeratorId, businessDate);
+        Map<Long, List<ExpiringIngredientRow>> ingredientsByOwner = ingredients.stream()
+                .collect(Collectors.groupingBy(ExpiringIngredientRow::ownerId));
         List<Long> notificationIds = new ArrayList<>();
         for (RefrigeratorMember member : members) {
             User owner = member.getUser();
-            List<Ingredient> ownedIngredients = ingredientsByOwner.getOrDefault(owner.getId(), List.of());
+            List<ExpiringIngredientRow> ownedIngredients = ingredientsByOwner.getOrDefault(owner.getId(), List.of());
             List<Notification> notifications = createNotifications(refrigerator, ownedIngredients, businessDate);
             for (Notification notification : notifications) {
                 notificationIds.add(saveNotification(notification, owner));
@@ -62,11 +63,12 @@ public class ExpirationNotificationService {
         }
     }
 
-    private List<Notification> createNotifications(Refrigerator refrigerator, List<Ingredient> ingredients, LocalDate businessDate) {
-        List<Ingredient> expiringSoonIngredients = new ArrayList<>();
-        List<Ingredient> expiredIngredients = new ArrayList<>();
-        for (Ingredient ingredient : ingredients) {
-            if (ingredient.getExpirationDate().isBefore(businessDate)) {
+    private List<Notification> createNotifications(Refrigerator refrigerator, List<ExpiringIngredientRow> ingredients,
+            LocalDate businessDate) {
+        List<ExpiringIngredientRow> expiringSoonIngredients = new ArrayList<>();
+        List<ExpiringIngredientRow> expiredIngredients = new ArrayList<>();
+        for (ExpiringIngredientRow ingredient : ingredients) {
+            if (ingredient.expirationDate().isBefore(businessDate)) {
                 expiredIngredients.add(ingredient);
             } else {
                 expiringSoonIngredients.add(ingredient);
