@@ -3,6 +3,7 @@ package com.dameokja.backend.push.infrastructure;
 import com.dameokja.backend.push.domain.PushNotification;
 import com.dameokja.backend.push.domain.UserDevice;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.Modifying;
@@ -15,9 +16,10 @@ public interface PushNotificationRepository extends JpaRepository<PushNotificati
     // v1은 만료·임박 알림만 푸시한다. 푸시할 알림 종류가 늘면 타입 조건에 추가한다.
     // 회원마다 설정 행이 종류별로 있으므로 설정 종류(p.type)를 함께 걸어야 끈 알림이 가지 않고 대상이 중복되지 않는다.
     // 현재 구독 버전으로 이미 만든 작업은 제외하므로 다시 실행해도 작업이 중복되지 않는다.
-    // select의 n, d는 Spring Data JPA가 반환 타입인 PushInboxTarget(notification, device) 생성자에 순서대로 넣는다.
+    // 엔티티 대신 작업 생성에 필요한 값만 PushInboxTarget으로 받는다.
     String EXPIRATION_PUSH_TARGETS = """
-            select n, d
+            select new com.dameokja.backend.push.infrastructure.PushInboxTarget(
+                n.id, n.refrigerator.id, n.type, n.title, n.body, d.user.id, d.id, d.subscriptionVersion)
             from NotificationRecipient r
                 join r.notification n
                 join UserDevice d on d.user = r.user
@@ -34,6 +36,17 @@ public interface PushNotificationRepository extends JpaRepository<PushNotificati
 
     @Query(EXPIRATION_PUSH_TARGETS + " and n.createdAt >= :from and n.createdAt < :to")
     List<PushInboxTarget> findInboxPushTargets(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    @Query(EXPIRATION_PUSH_TARGETS + " and n.refrigerator.id in :refrigeratorIds and n.createdAt >= :from and n.createdAt < :to")
+    List<PushInboxTarget> findInboxPushTargetsByRefrigerators(@Param("refrigeratorIds") Collection<Long> refrigeratorIds,
+            @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    @Query("""
+            select distinct n.refrigerator.id from Notification n
+            where n.type in (EXPIRED, EXPIRING) and n.createdAt >= :from and n.createdAt < :to
+            order by n.refrigerator.id
+            """)
+    List<Long> findExpirationNotificationRefrigeratorIds(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
     @Query(EXPIRATION_PUSH_TARGETS + " and n.id in :notificationIds")
     List<PushInboxTarget> findInboxPushTargetsByNotificationIds(@Param("notificationIds") List<Long> notificationIds);

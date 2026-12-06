@@ -44,7 +44,7 @@ class NotificationGenerationTransactionTest extends NotificationGenerationTestSu
         ingredient(970003L, 970003L, "알림함 전용", -1, 970003L);
         failPushInsertFor(USER);
         NotificationScheduler scheduler = new NotificationScheduler(
-                refrigeratorService, generationService, recipientService, mock(NotificationService.class), clock, true, mock(ExpirationCheckRepository.class), false);
+                refrigeratorService, generationService, targetReader, recipientService, mock(NotificationService.class), clock, true, mock(ExpirationCheckRepository.class), false);
 
         try {
             scheduler.runExpirationNotificationBatch();
