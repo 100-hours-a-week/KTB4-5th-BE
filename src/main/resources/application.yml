@@ -144,6 +144,12 @@ push:
     poll-interval: ${PUSH_DISPATCH_POLL_INTERVAL:1s}
     lease-duration: ${PUSH_DISPATCH_LEASE_DURATION:30s}
     concurrency: ${PUSH_DISPATCH_CONCURRENCY:20}
+    batch:
+      # 선점한 작업의 발송 자격·구독을 쿼리 한 번으로 읽고 수락 결과를 묶어 저장한다. 끄면 작업마다 조회·저장한다.
+      enabled: ${PUSH_DISPATCH_BATCH_ENABLED:true}
+    accept-batch:
+      max-size: ${PUSH_DISPATCH_ACCEPT_BATCH_MAX_SIZE:200}
+      flush-interval: ${PUSH_DISPATCH_ACCEPT_BATCH_FLUSH_INTERVAL:20ms}
   test-api:
     # 로컬 수동 검증용 발송 API(PushTestController). 배포 환경은 기본값 false를 유지하고, 로컬에서만 .env로 켠다.
     enabled: ${PUSH_TEST_API_ENABLED:false}

@@ -3,10 +3,12 @@ package com.dameokja.backend.push.infrastructure;
 import com.dameokja.backend.global.security.PushAuthEncryptor;
 import com.dameokja.backend.notification.application.NotificationScheduler;
 import com.dameokja.backend.push.application.LeasedJob;
+import com.dameokja.backend.push.application.PushAcceptRecorder;
 import com.dameokja.backend.push.application.PushDispatchWorker;
 import com.dameokja.backend.push.application.PushNotificationUpdater;
 import com.dameokja.backend.push.application.PushLeaseService;
 import com.dameokja.backend.push.application.PushSendService;
+import com.dameokja.backend.push.application.PushSendTarget;
 import com.dameokja.backend.push.application.WorkerSlots;
 import com.dameokja.backend.support.MySqlDatabaseTest;
 import com.dameokja.backend.support.RedisTestSupport;
@@ -34,10 +36,13 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest(properties = {"spring.config.import=", "spring.jpa.show-sql=false", "push.dispatch.enabled=true",
@@ -55,7 +60,9 @@ class PushWorkerEndToEndTest extends MySqlDatabaseTest {
     @Autowired WorkerSlots slots;
     @Autowired PushLeaseService leases;
     @Autowired PushNotificationRepository jobs;
-    @Autowired PushSendService sender;
+    @MockitoSpyBean PushSendService sender;
+    @Autowired PushBatchJobRepository batchJobs;
+    @Autowired PushAcceptRecorder acceptRecorder;
     @Autowired TestClock clock;
     @Autowired PushAuthEncryptor encryptor;
     @Autowired MeterRegistry meterRegistry;
@@ -103,7 +110,8 @@ class PushWorkerEndToEndTest extends MySqlDatabaseTest {
         CompletableFuture.runAsync(batch::runExpirationNotificationBatch).get(3, TimeUnit.SECONDS);
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(slots.freeSlotCount()).isZero());
         WorkerSlots otherSlots = new WorkerSlots(2);
-        PushDispatchWorker otherWorker = new PushDispatchWorker(leases, jobs, updater, sender, clock, otherSlots, Duration.ofSeconds(30));
+        PushDispatchWorker otherWorker = new PushDispatchWorker(leases, jobs, updater, sender, clock, otherSlots, Duration.ofSeconds(30),
+                batchJobs, acceptRecorder, true);
         try {
             assertThat(otherWorker.poll()).hasSize(2);
             assertThat(http.awaitRequests()).isTrue();
@@ -179,6 +187,32 @@ class PushWorkerEndToEndTest extends MySqlDatabaseTest {
         assertThat(jdbc.queryForObject("SELECT last_error_code FROM push_notifications WHERE user_id=?", String.class, OWNER))
                 .isEqualTo("SEND_WINDOW_EXPIRED");
         assertThat(jdbc.queryForObject("SELECT attempt_count FROM push_notifications WHERE user_id=?", Integer.class, OWNER)).isZero();
+    }
+
+    @Test
+    void cancelsAndInvalidatesSubscriptionWhenProviderSaysItIsGoneInBatchPath() {
+        devices(1);
+        http.status(410);
+        insertJob("PENDING", null, null);
+        awaitStatus("CANCELLED", 1);
+        assertThat(http.requestCount()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT last_error_code FROM push_notifications WHERE user_id=?", String.class, OWNER))
+                .isEqualTo("SUBSCRIPTION_UNAVAILABLE");
+        assertThat(jdbc.queryForObject("SELECT status FROM user_devices WHERE user_id=?", String.class, OWNER))
+                .isNotEqualTo("ACTIVE");
+        verify(sender).send(any(PushSendTarget.class), any());
+    }
+
+    @Test
+    void leavesJobsTheBatchQueryExcludesToTheSingleJobPathWithItsReason() {
+        devices(1);
+        jdbc.update("UPDATE notification_preferences SET is_enabled=0 WHERE user_id=?", OWNER);
+        insertJob("PENDING", null, null);
+        awaitStatus("CANCELLED", 1);
+        assertThat(http.requestCount()).isZero();
+        assertThat(jdbc.queryForObject("SELECT last_error_code FROM push_notifications WHERE user_id=?", String.class, OWNER))
+                .isEqualTo("RECIPIENT_UNAVAILABLE");
+        verify(sender, never()).send(any(PushSendTarget.class), any());
     }
 
     @Test
