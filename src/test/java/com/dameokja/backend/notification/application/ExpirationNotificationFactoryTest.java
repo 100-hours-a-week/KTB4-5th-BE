@@ -57,6 +57,6 @@ class ExpirationNotificationFactoryTest {
     }
 
     private ExpiringIngredientRow ingredient(String name, int remainingDays) {
-        return new ExpiringIngredientRow(1L, name, TODAY.plusDays(remainingDays));
+        return new ExpiringIngredientRow(1L, 1L, name, TODAY.plusDays(remainingDays));
     }
 }

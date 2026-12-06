@@ -35,9 +35,10 @@ public interface IngredientRepository extends JpaRepository<Ingredient, Long> {
 
     // 커버링 인덱스(냉장고, 만료일, ID, 등록자, 이름)만 읽고 본문 행은 다시 찾지 않는다.
     @Query("select new com.dameokja.backend.ingredient.infrastructure.ExpiringIngredientRow("
-            + "i.owner.id, i.name, i.expirationDate) from Ingredient i where i.refrigerator.id = :refrigeratorId "
-            + "and i.expirationDate <= :expirationThrough order by i.expirationDate, i.id")
-    List<ExpiringIngredientRow> findExpirationNotificationTargets(@Param("refrigeratorId") Long refrigeratorId,
+            + "i.refrigerator.id, i.owner.id, i.name, i.expirationDate) from Ingredient i "
+            + "where i.refrigerator.id in :refrigeratorIds and i.expirationDate <= :expirationThrough "
+            + "order by i.refrigerator.id, i.expirationDate, i.id")
+    List<ExpiringIngredientRow> findExpirationNotificationTargets(@Param("refrigeratorIds") Collection<Long> refrigeratorIds,
             @Param("expirationThrough") LocalDate expirationThrough);
 
     long countByRefrigerator_IdAndExpirationDateBefore(Long refrigeratorId, LocalDate date);
