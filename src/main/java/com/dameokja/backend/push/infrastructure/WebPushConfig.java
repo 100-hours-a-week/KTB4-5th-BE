@@ -35,9 +35,13 @@ public class WebPushConfig {
     }
 
     // 전송마다 클라이언트를 만들지 않고 푸시 서비스와의 커넥션과 TLS 세션을 재사용한다.
+    // 구독 대부분이 같은 푸시 서비스(경로)로 가므로, 경로당 상한을 전체 상한과 같게 둔다.
+    // 기본값(경로당 5)이면 동시 발송 수를 늘려도 연결을 기다리느라 처리량이 늘지 않는다.
     @Bean(destroyMethod = "close")
-    CloseableHttpClient webPushHttpClient(PushDnsResolver webPushDnsResolver) {
+    CloseableHttpClient webPushHttpClient(PushDnsResolver webPushDnsResolver,
+            @Value("${push.dispatch.max-connections:${push.dispatch.concurrency:200}}") int maxConnections) {
         PoolingHttpClientConnectionManager manager = PoolingHttpClientConnectionManagerBuilder.create().setDnsResolver(webPushDnsResolver)
+                .setMaxConnTotal(maxConnections).setMaxConnPerRoute(maxConnections)
                 .setDefaultConnectionConfig(ConnectionConfig.custom().setConnectTimeout(Timeout.of(WebPushSender.SEND_TIMEOUT))
                         .setSocketTimeout(Timeout.of(WebPushSender.SEND_TIMEOUT)).build()).build();
         return HttpClients.custom().setConnectionManager(manager)
