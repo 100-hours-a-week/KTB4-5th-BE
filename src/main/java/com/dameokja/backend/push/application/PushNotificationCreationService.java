@@ -3,6 +3,7 @@ package com.dameokja.backend.push.application;
 import com.dameokja.backend.global.util.BusinessTime;
 import com.dameokja.backend.push.domain.PushNotification;
 import com.dameokja.backend.push.infrastructure.PushInboxTarget;
+import com.dameokja.backend.push.infrastructure.PushJobBatchWriter;
 import com.dameokja.backend.push.infrastructure.PushNotificationRepository;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -22,6 +23,7 @@ public class PushNotificationCreationService {
     public static final LocalTime SEND_DEADLINE = LocalTime.NOON;
 
     private final PushNotificationRepository pushNotificationRepository;
+    private final PushJobBatchWriter pushJobBatchWriter;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
@@ -44,10 +46,11 @@ public class PushNotificationCreationService {
     }
 
     private void saveJobs(List<PushInboxTarget> targets, LocalDateTime now, LocalDateTime expiresAt) {
-        for (PushInboxTarget target : targets) {
-            String payload = objectMapper.writeValueAsString(PushPayload.from(target.notification()));
-            pushNotificationRepository.save(PushNotification.inbox(
-                    target.notification(), target.device().getUser(), target.device(), payload, now, expiresAt));
-        }
+        List<PushNotification> jobs = targets.stream()
+                .map(target -> PushNotification.inbox(target.notification(), target.device().getUser(),
+                        target.device(), objectMapper.writeValueAsString(PushPayload.from(target.notification())),
+                        now, expiresAt))
+                .toList();
+        pushJobBatchWriter.insertAll(jobs, now);
     }
 }
