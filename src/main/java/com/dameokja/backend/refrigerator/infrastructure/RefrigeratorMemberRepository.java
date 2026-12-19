@@ -5,6 +5,7 @@ import com.dameokja.backend.refrigerator.domain.RefrigeratorMember;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.List;
 import com.dameokja.backend.refrigerator.domain.RefrigeratorMemberRole;
@@ -49,6 +50,17 @@ public interface RefrigeratorMemberRepository extends JpaRepository<Refrigerator
             order by m.id
             """)
     List<RefrigeratorMember> findNotificationRecipients(@Param("refrigeratorId") Long refrigeratorId);
+
+    @Query("""
+            select new com.dameokja.backend.refrigerator.infrastructure.NotificationRecipientRow(m.refrigerator.id, m.user.id)
+            from RefrigeratorMember m
+            where m.refrigerator.id in :refrigeratorIds
+                and m.endedAt is null
+                and m.user.status = ACTIVE
+                and m.refrigerator.deletedAt is null
+            order by m.refrigerator.id, m.id
+            """)
+    List<NotificationRecipientRow> findNotificationRecipientIds(@Param("refrigeratorIds") Collection<Long> refrigeratorIds);
 
     @Query("select m.refrigerator.id from RefrigeratorMember m "
             + "where m.user.id = :userId and m.isActive = true and m.endedAt is null")
