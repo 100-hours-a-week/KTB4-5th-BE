@@ -5,4 +5,4 @@ spring:
     activate:
       on-profile: prod
   datasource:
-    url: jdbc:mysql:replication://10.20.33.212:3306,10.20.41.59:3306/app?serverTimezone=Asia/Seoul&characterEncoding=UTF-8&readFromSourceWhenNoReplicas=true
+    url: jdbc:mysql:replication://10.20.33.212:3306,10.20.41.59:3306/app?serverTimezone=Asia/Seoul&characterEncoding=UTF-8&readFromSourceWhenNoReplicas=true&rewriteBatchedStatements=true

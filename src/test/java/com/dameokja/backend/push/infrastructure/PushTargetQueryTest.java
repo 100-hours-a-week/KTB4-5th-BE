@@ -1,6 +1,7 @@
 package com.dameokja.backend.push.infrastructure;
 
 import com.dameokja.backend.notification.domain.Notification;
+import com.dameokja.backend.notification.domain.NotificationType;
 import com.dameokja.backend.push.domain.PushNotification;
 import com.dameokja.backend.push.domain.UserDevice;
 import com.dameokja.backend.support.MySqlJpaTest;
@@ -47,7 +48,7 @@ class PushTargetQueryTest extends MySqlJpaTest {
     @Test
     void findsTodayExpirationNotificationsForEnabledRecipientsActiveDevices() {
         assertThat(findTargets())
-                .extracting(target -> target.notification().getId(), target -> target.device().getId())
+                .extracting(PushInboxTarget::notificationId, PushInboxTarget::userDeviceId)
                 .containsExactlyInAnyOrder(tuple(950001L, 950001L), tuple(950001L, 950002L),
                         tuple(950002L, 950001L), tuple(950002L, 950002L));
     }
@@ -61,11 +62,11 @@ class PushTargetQueryTest extends MySqlJpaTest {
         entityManager.flush();
 
         assertThat(findTargets())
-                .extracting(target -> target.notification().getId(), target -> target.device().getId())
+                .extracting(PushInboxTarget::notificationId, PushInboxTarget::userDeviceId)
                 .containsExactlyInAnyOrder(tuple(950001L, 950002L), tuple(950002L, 950001L), tuple(950002L, 950002L));
     }
 
-    // 작업 생성에 쓰는 값(알림 문구·냉장고 ID, 구독 버전·소유자)을 읽어도 추가 조회가 생기지 않아야 한다.
+    // 작업 생성에 쓰는 값(알림 문구·냉장고 ID, 구독 버전·소유자)을 한 번의 조회에서 값으로 받는다.
     @Test
     void loadsEverythingNeededForJobCreationInOneQuery() {
         flushAndClear();
@@ -73,15 +74,23 @@ class PushTargetQueryTest extends MySqlJpaTest {
                 .unwrap(SessionFactory.class).getStatistics();
         statistics.clear();
 
-        for (PushInboxTarget target : findTargets()) {
-            Notification notification = target.notification();
-            assertThat(notification.getTitle() + notification.getBody() + notification.getType()).isNotBlank();
-            assertThat(notification.getRefrigerator().getId()).isEqualTo(950001L);
-            assertThat(target.device().getSubscriptionVersion()).isEqualTo(1L);
-            assertThat(target.device().getUser().getId()).isEqualTo(950001L);
-        }
-
+        assertThat(findTargets()).filteredOn(target -> target.notificationId() == 950001L
+                        && target.userDeviceId() == 950001L)
+                .singleElement()
+                .isEqualTo(new PushInboxTarget(950001L, 950001L, NotificationType.EXPIRED, "알림", "본문",
+                        950001L, 950001L, 1L));
         assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
+        assertThat(statistics.getEntityLoadCount()).isZero();
+    }
+
+    @Test
+    void findsTargetsOnlyForRequestedRefrigeratorsAndTheirRefrigeratorIds() {
+        assertThat(pushNotificationRepository.findExpirationNotificationRefrigeratorIds(
+                SEOUL_TODAY_START, SEOUL_TODAY_START.plusDays(1))).containsExactly(950001L);
+        assertThat(pushNotificationRepository.findInboxPushTargetsByRefrigerators(List.of(950001L),
+                SEOUL_TODAY_START, SEOUL_TODAY_START.plusDays(1))).hasSize(4);
+        assertThat(pushNotificationRepository.findInboxPushTargetsByRefrigerators(List.of(950002L),
+                SEOUL_TODAY_START, SEOUL_TODAY_START.plusDays(1))).isEmpty();
     }
 
     private List<PushInboxTarget> findTargets() {

@@ -2,6 +2,7 @@ package com.dameokja.backend.notification.application;
 
 import com.dameokja.backend.ingredient.application.IngredientExpirationService;
 import com.dameokja.backend.push.application.PushNotificationCreationService;
+import com.dameokja.backend.push.infrastructure.PushJobBatchWriter;
 import com.dameokja.backend.refrigerator.application.MonthlyExpirationService;
 import com.dameokja.backend.refrigerator.application.RefrigeratorService;
 import com.dameokja.backend.refrigerator.application.RefrigeratorAccessService;
@@ -24,10 +25,10 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
-@Import({ExpirationNotificationService.class, NotificationRecipientService.class,
+@Import({ExpirationNotificationService.class, ExpirationTargetReader.class, NotificationRecipientService.class,
         RefrigeratorService.class, RefrigeratorAccessService.class, UserAccessService.class,
         IngredientExpirationService.class, MonthlyExpirationService.class, ExpirationNotificationFactory.class,
-        PushNotificationCreationService.class, JsonMapper.class,
+        PushNotificationCreationService.class, PushJobBatchWriter.class, JsonMapper.class,
         NotificationGenerationTestSupport.FixedTimeConfiguration.class})
 // 테스트 자체의 트랜잭션을 끄고 서비스 프록시의 실제 커밋·롤백 결과를 확인한다.
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -40,6 +41,8 @@ abstract class NotificationGenerationTestSupport extends MySqlJpaTest {
     protected JdbcTemplate jdbc;
     @Autowired
     protected ExpirationNotificationService generationService;
+    @Autowired
+    protected ExpirationTargetReader targetReader;
     @Autowired
     protected RefrigeratorService refrigeratorService;
     @Autowired

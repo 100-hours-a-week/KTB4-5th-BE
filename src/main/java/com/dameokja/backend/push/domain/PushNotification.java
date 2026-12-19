@@ -101,11 +101,19 @@ public class PushNotification extends BaseEntity {
 
     public static PushNotification inbox(Notification notification, User recipient, UserDevice device,
             String payload, LocalDateTime now, LocalDateTime expiresAt) {
+        return inbox(notification, recipient, device, notification.getRefrigerator(), device.getSubscriptionVersion(),
+                payload, now, expiresAt);
+    }
+
+    // 조회한 값으로 작업을 만들 때는 연관 엔티티를 읽지 않도록 참조와 구독 버전을 직접 받는다.
+    public static PushNotification inbox(Notification notification, User recipient, UserDevice device,
+            Refrigerator refrigerator, Long subscriptionVersion, String payload, LocalDateTime now,
+            LocalDateTime expiresAt) {
         PushNotification job = new PushNotification();
         job.dispatchKey = INBOX_DISPATCH_KEY_PREFIX + notification.getId();
         job.kind = PushNotificationKind.INBOX;
         job.userDevice = device;
-        job.subscriptionVersion = device.getSubscriptionVersion();
+        job.subscriptionVersion = subscriptionVersion;
         job.payload = payload;
         job.status = PushNotificationStatus.PENDING;
         job.attemptCount = 0;
@@ -113,7 +121,7 @@ public class PushNotification extends BaseEntity {
         job.expiresAt = expiresAt;
         job.notification = notification;
         job.user = recipient;
-        job.refrigerator = notification.getRefrigerator();
+        job.refrigerator = refrigerator;
         return job;
     }
 

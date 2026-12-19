@@ -38,18 +38,18 @@ class ExpiringIngredientQueryTest extends MySqlJpaTest {
 
     @Test
     void readsOnlyNotificationValuesInExpirationOrder() {
-        List<ExpiringIngredientRow> rows = ingredientRepository.findExpirationNotificationTargets(refrigeratorId, THROUGH);
+        List<ExpiringIngredientRow> rows = ingredientRepository.findExpirationNotificationTargets(List.of(refrigeratorId), THROUGH);
 
         assertThat(rows).containsExactly(
-                new ExpiringIngredientRow(ownerId, "우유", THROUGH.minusDays(3)),
-                new ExpiringIngredientRow(ownerId, "두부", THROUGH));
+                new ExpiringIngredientRow(refrigeratorId, ownerId, "우유", THROUGH.minusDays(3)),
+                new ExpiringIngredientRow(refrigeratorId, ownerId, "두부", THROUGH));
     }
 
     @Test
     void answersFromCoveringIndexWithoutReadingRows() {
         Map<String, Object> plan = jdbc.queryForMap("""
                 EXPLAIN SELECT owner_id, name, expiration_date FROM ingredients
-                WHERE refrigerator_id = ? AND expiration_date <= ? ORDER BY expiration_date, ingredient_id
+                WHERE refrigerator_id IN (?) AND expiration_date <= ? ORDER BY refrigerator_id, expiration_date, ingredient_id
                 """, refrigeratorId, THROUGH);
 
         assertThat(plan.get("key")).isEqualTo("ix_ingredients_refrigerator_expiration_notice");
